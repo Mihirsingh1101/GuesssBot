@@ -1,17 +1,13 @@
-# Core AI and Language Model Libraries
+argparse
 langchain
 langchain-community
-transformers
-sentence-transformers
-torch
-
-# Vector Store Library (CPU version is best for cloud deployment)
-faiss-cpu
-
-# Web Server Libraries
-flask
-flask-cors
-waitress
-
-# Additional Utilities
+langchain-core
 langchain-text-splitters
+langchain-pinecone
+faiss-cpu
+sentence-transformers
+transformers
+torch
+pinecone-client
+
+
