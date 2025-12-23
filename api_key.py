@@ -1,0 +1,2 @@
+pine_cone="pcsk_5mRjsy_ECbjPyj466hsmcEbTiVLefnq6Yw6PXiRFCw2C9AwAvGsvyHxAapPBpPogEW4jGu"
+deep_seek="sk-f197055606aa40fba50bb113a8a92519"
