@@ -1,4 +1,28 @@
-.conda
-.venv
-__pycache__
+# Virtual environments
+.conda/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Secrets / credentials
 api_key.py
+.env
+.env.*
+
+# Conda installer
+Miniconda3-latest-Linux-x86_64.sh
+Miniconda3-latest-Linux-x86_64.sh
+
+# Vector stores / embeddings
+faiss_store/
+*.faiss
+*.index
+
+# OS / editor junk
+.DS_Store
+.vscode/
+.idea/
