@@ -29,11 +29,11 @@ document.addEventListener("DOMContentLoaded", () => {
         addMessage(question, 'user');
         userInput.value = '';
 
-        // ... inside your sendMessage function
+        // This URL must match the port in your app.py file (default is 8080)
+        const apiUrl = 'http://127.0.0.1:8080/ask';
 
-        // --- Send question to the Python backend ---
-        // Verify this URL is EXACTLY where your Python server is running.
-        const apiUrl = 'http://127.0.0.1:8765/ask';
+        // Display a "thinking" message to the user
+        addMessage("Thinking...", 'bot', true);
 
         fetch(apiUrl, {
             method: 'POST',
@@ -44,34 +44,46 @@ document.addEventListener("DOMContentLoaded", () => {
         })
             .then(response => {
                 if (!response.ok) {
-                    // Throw an error if the server responded with a status like 400 or 500
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
                 return response.json();
             })
             .then(data => {
+                removeThinkingMessage();
                 if (data.answer) {
                     addMessage(data.answer, 'bot');
+                    if (data.sources && data.sources.length > 0) {
+                        const sourcesText = "Sources: " + data.sources.join(', ');
+                        addMessage(sourcesText, 'sources');
+                    }
                 } else if (data.error) {
-                    // Display errors from the Flask app directly
                     addMessage(`Server Error: ${data.error}`, 'bot');
                 } else {
                     addMessage('Sorry, I received an unexpected response.', 'bot');
                 }
             })
             .catch(error => {
-                // This block catches network errors and the error thrown above.
+                removeThinkingMessage();
                 console.error('Fetch Error:', error);
-                addMessage(`Error: Could not connect to the chatbot. Please check the console (F12) for more details. Details: ${error.message}`, 'bot');
+                addMessage(`Error: Could not connect to the chatbot. Is the Python server running? Details: ${error.message}`, 'bot');
             });
     }
 
-    function addMessage(text, sender) {
+    function addMessage(text, sender, isThinking = false) {
         const messageDiv = document.createElement('div');
         messageDiv.classList.add('message', sender);
         messageDiv.textContent = text;
+        if (isThinking) {
+            messageDiv.id = 'thinking-message';
+        }
         chatBody.appendChild(messageDiv);
-        // Scroll to the bottom
         chatBody.scrollTop = chatBody.scrollHeight;
+    }
+
+    function removeThinkingMessage() {
+        const thinkingMsg = document.getElementById('thinking-message');
+        if (thinkingMsg) {
+            thinkingMsg.remove();
+        }
     }
 });

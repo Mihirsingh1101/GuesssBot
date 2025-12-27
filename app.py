@@ -1,55 +1,76 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from pathlib import Path
 from waitress import serve
-import RAG_Solution_FIXED as rag # Import your existing RAG code
+import os
+
+# -------------------------------------------------------------------
+# 1. IMPORT THE NEW FAISS-BASED RAG SCRIPT
+# -------------------------------------------------------------------
+import rag_faiss as rag
 
 app = Flask(__name__)
-CORS(app)
+CORS(app) # Enable Cross-Origin Resource Sharing
 
-# --- Load your RAG model components ---
-print("--- RAG Model Initializing ---")
+# -------------------------------------------------------------------
+# 2. LOAD MODELS ONCE AT STARTUP
+# The server will not be ready until these models are loaded into memory.
+# -------------------------------------------------------------------
+print("--- Initializing RAG system. This may take a moment... ---")
 
-# Define the data directory
-data_dir = Path("./data")
+# Load the local FAISS vector store from disk
+try:
+    vector_store = rag.load_faiss_store()
+except Exception as e:
+    print(f"!!! CRITICAL ERROR: Failed to load FAISS index. Did you run 'python rag_faiss.py build' first?")
+    print(f"Error details: {e}")
+    vector_store = None
 
-# 1. Load text files
-print("[1/4] Loading text files...")
-texts = rag.load_text_files(data_dir)
-print("      ...Done.")
-
-# 2. Build chunks
-print("[2/4] Building text chunks...")
-docs = rag.build_chunks(texts)
-print("      ...Done.")
-
-# 3. Build vector store (This can be slow)
-print("[3/4] Building vector store with embeddings. This may take a moment...")
-vs = rag.build_vectorstore(docs)
-print("      ...Done.")
-
-# 4. Load the generative model (This is the slowest part)
-print("[4/4] Loading generative model (e.g., Flan-T5). This can be very slow...")
+# Load the text generation model
 generator = rag.make_generator()
-print("      ...Done.")
 
-print("--- Model loading complete. Server is now starting. ---")
-# ------------------------------------
+print("--- RAG system is ready. Starting web server... ---")
+
 
 @app.route('/ask', methods=['POST'])
-def ask_question():
-    """ This is the API endpoint that will receive questions from the frontend. """
-    # ... (rest of your function is the same)
+def ask_question_endpoint():
+    """
+    This is the API endpoint that receives questions from the frontend
+    and uses the pre-loaded models to generate an answer.
+    """
+    if vector_store is None:
+        return jsonify({'error': 'Vector store is not available. Check server logs.'}), 503
+
     if not request.json or 'question' not in request.json:
         return jsonify({'error': 'Missing question in request body'}), 400
+
     question = request.json['question']
+    print(f"Received question: {question}")
+
     try:
-        answer, _, _ = rag.answer_question(vs, generator, question)
-        return jsonify({'answer': answer.strip()})
+        # Get the answer and sources using the pre-loaded components
+        answer, sources = rag.answer_question(
+            vector_store,
+            generator,
+            question,
+            k=4,
+            max_new_tokens=300
+        )
+
+        # Return both the answer and the sources used
+        return jsonify({
+            'answer': answer.strip(),
+            'sources': list(set(sources))
+        })
+
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"!!! AN ERROR OCCURRED: {e}")
+        return jsonify({'error': f'An internal server error occurred. Details: {str(e)}'}), 500
+
 
 if __name__ == '__main__':
-    # This line will only run AFTER all the models above are loaded
-    serve(app, host="127.0.0.1", port=8765)
-    print("Server has started on http://127.0.0.1:3000 and is ready for requests.")
+    # Get port from environment variable, defaulting to 8080 for local testing
+    port = int(os.environ.get('PORT', 8080))
+    host = '0.0.0.0'
+
+    print(f"--- Starting Waitress server on {host}:{port} ---")
+    serve(app, host=host, port=port)
