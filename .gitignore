@@ -26,3 +26,10 @@ faiss_store/
 .DS_Store
 .vscode/
 .idea/
+
+# DVC cache
+.dvc/cache/
+
+# Data tracked by DVC
+data/
+faiss_store/
