@@ -1,0 +1,6 @@
+outs:
+- md5: 9c3dff2f783935590257b203f8fff98e.dir
+  size: 2632982
+  nfiles: 2
+  hash: md5
+  path: faiss_store
