@@ -1,8 +1,2 @@
-[core]
-    remote = gdrive
 ['remote "shared"']
     url = gdrive://1DeMvEGbKASdzY-pE1EcpZGcnG0nBlMKz
-['remote "gdrive"']
-    url = gdrive://1J4-rtQlLRLmVMh04ryln-RZoKZsFIUVm
-    gdrive_use_service_account = true
-    gdrive_service_account_json_file_path = /home/shresth-jha/.dvc/gdrive-sa.json

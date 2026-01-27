@@ -15,9 +15,7 @@ from typing import List, Dict
 from langchain_core.documents import Document
 
 from typing import List, Dict,Tuple
-from pinecone import Pinecone
 
-from langchain_pinecone import PineconeVectorStore
 
 
 import api_key
