@@ -33,3 +33,5 @@ faiss_store/
 # Data tracked by DVC
 data/
 faiss_store/
+/data
+/faiss_store
