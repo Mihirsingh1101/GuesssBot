@@ -31,7 +31,6 @@ faiss_store/
 .dvc/cache/
 
 # Data tracked by DVC
-data/
-faiss_store/
+
 /data
 /faiss_store
