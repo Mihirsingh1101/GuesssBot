@@ -1,77 +1,71 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const chatIcon = document.getElementById('chat-icon');
-    const chatWindow = document.getElementById('chat-window');
-    const closeChat = document.getElementById('close-chat');
-    const userInput = document.getElementById('user-input');
-    const sendBtn = document.getElementById('send-btn');
-    const chatBody = document.getElementById('chat-body');
+    const chatIcon=document.getElementById("chat-icon");
+    const chatWindow=document.getElementById("chat-window");
+    const closeChat=document.getElementById("close-chat");
+    const userInput=document.getElementById("user-input");
+    const sendBtn=document.getElementById("send-btn");
+    const chatBody=document.getElementById("chat-body");
 
-    // Toggle chat window
-    chatIcon.addEventListener('click', () => {
-        chatWindow.classList.toggle('open');
+    chatIcon.addEventListener("click", () => {
+        chatWindow.classList.toggle("open");
     });
 
-    closeChat.addEventListener('click', () => {
-        chatWindow.classList.remove('open');
+    closeChat.addEventListener("click", () => {
+        chatWindow.classList.remove("open");
     });
 
-    sendBtn.addEventListener('click', sendMessage);
-    userInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            sendMessage();
-        }
+    sendBtn.addEventListener("click", sendMessage);
+    userInput.addEventListener("keypress", (e) => {
+        if(e.key==="Enter") sendMessage();
     });
 
-    function sendMessage() {
-        const question = userInput.value.trim();
-        if (question === "") return;
+    function sendMessage(){
+        const question=userInput.value.trim();
+        if(question==="") return;
 
-        addMessage(question, 'user');
-        userInput.value = '';
+        addMessage(question,"user");
+        userInput.value="";
 
-        // ... inside your sendMessage function
+        const apiUrl="http://127.0.0.1:7860/ask";
 
-        // --- Send question to the Python backend ---
-        // Verify this URL is EXACTLY where your Python server is running.
-        const apiUrl = 'http://127.0.0.1:8765/ask';
-
-        fetch(apiUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
+        fetch(apiUrl,{
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json"
             },
-            body: JSON.stringify({ question: question }),
+            body:JSON.stringify({question})
         })
-            .then(response => {
-                if (!response.ok) {
-                    // Throw an error if the server responded with a status like 400 or 500
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.answer) {
-                    addMessage(data.answer, 'bot');
-                } else if (data.error) {
-                    // Display errors from the Flask app directly
-                    addMessage(`Server Error: ${data.error}`, 'bot');
-                } else {
-                    addMessage('Sorry, I received an unexpected response.', 'bot');
-                }
-            })
-            .catch(error => {
-                // This block catches network errors and the error thrown above.
-                console.error('Fetch Error:', error);
-                addMessage(`Error: Could not connect to the chatbot. Please check the console (F12) for more details. Details: ${error.message}`, 'bot');
-            });
+        .then(response=>{
+            if(!response.ok){
+                throw new Error(`HTTP ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data=>{
+            // 🔍 THIS IS THE IMPORTANT PART
+            console.log("Raw backend response:", data);
+
+            if(data.answer){
+                addMessage(data.answer,"bot");
+            }else{
+                // show FULL response if format is unexpected
+                addMessage(
+                    "⚠️ Unexpected response:\n"+JSON.stringify(data,null,2),
+                    "bot"
+                );
+            }
+        })
+        .catch(error=>{
+            console.error("Fetch error:",error);
+            addMessage("❌ Backend not reachable","bot");
+        });
     }
 
-    function addMessage(text, sender) {
-        const messageDiv = document.createElement('div');
-        messageDiv.classList.add('message', sender);
-        messageDiv.textContent = text;
-        chatBody.appendChild(messageDiv);
-        // Scroll to the bottom
-        chatBody.scrollTop = chatBody.scrollHeight;
+    function addMessage(text,sender){
+        const div=document.createElement("div");
+        div.classList.add("message",sender);
+        div.textContent=text;
+        chatBody.appendChild(div);
+        chatBody.scrollTop=chatBody.scrollHeight;
     }
 });
