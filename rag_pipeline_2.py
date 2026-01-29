@@ -33,71 +33,46 @@ embedder = SentenceTransformer(EMBED_MODEL)
 # -------------------------------
 class VectorStore:
     def __init__(self):
-        # 1. Try to load existing FAISS index
-        if os.path.exists(INDEX_FILE) and os.path.exists(META_FILE):
-            print(f"✅ Found existing index in '{FAISS_DIR}'. Loading...")
-            self.load_from_disk()
+        # We strictly force loading from disk.
+        # We do NOT check for 'data/' folder anymore.
+        print(f"🔹 targeted index file: {INDEX_FILE}")
         
-        # 2. If not found, build from 'data/' folder
-        else:
-            print(f"⚠️ No index found. Building from text files in '{DATA_DIR}'...")
-            self.build_from_data()
-
-    def build_from_data(self):
-        # Create directories if they don't exist
-        os.makedirs(DATA_DIR, exist_ok=True)
-        os.makedirs(FAISS_DIR, exist_ok=True)
-
-        # Read all .txt files
-        file_paths = glob.glob(os.path.join(DATA_DIR, "*.txt"))
-        
-        if not file_paths:
-            # Fallback dummy data so code doesn't crash if folder is empty
-            print("⚠️ No .txt files found in data folder! Using dummy data.")
-            self.texts = ["Welcome to the RAG bot.", "Please add .txt files to the data folder."]
-        else:
-            self.texts = []
-            for path in file_paths:
-                with open(path, "r", encoding="utf-8") as f:
-                    content = f.read().strip()
-                    if content:
-                        self.texts.append(content)
-            print(f"📄 Loaded {len(self.texts)} documents from text files.")
-
-        # Create Embeddings
-        print("⏳ Creating embeddings (this may take a moment)...")
-        embeddings = embedder.encode(self.texts, normalize_embeddings=True)
-        
-        # Create FAISS Index
-        dim = embeddings.shape[1]
-        self.index = faiss.IndexFlatIP(dim)
-        self.index.add(embeddings)
-        
-        # Save to disk
-        self.save_to_disk()
-
-    def save_to_disk(self):
-        print("💾 Saving index to disk...")
-        faiss.write_index(self.index, INDEX_FILE)
-        with open(META_FILE, "wb") as f:
-            pickle.dump(self.texts, f)
-        print("✅ Index saved.")
+        if not os.path.exists(INDEX_FILE):
+            raise FileNotFoundError(f"❌ CRITICAL ERROR: Could not find '{INDEX_FILE}'. Please make sure the file exists in the folder.")
+            
+        self.load_from_disk()
 
     def load_from_disk(self):
+        print("Loading FAISS index...")
         self.index = faiss.read_index(INDEX_FILE)
-        with open(META_FILE, "rb") as f:
-            self.texts = pickle.load(f)
+        
+        # We attempt to load the text metadata.
+        # RAG needs this to know what the vectors represent.
+        if os.path.exists(META_FILE):
+            with open(META_FILE, "rb") as f:
+                self.texts = pickle.load(f)
+            print(f"✅ Successfully loaded {len(self.texts)} documents from {FAISS_DIR}")
+        else:
+            print("⚠️ WARNING: 'index.faiss' was found, but 'meta.pkl' is missing!")
+            print("The bot will find matches but won't know what text they correspond to.")
+            self.texts = ["Error: Metadata missing"] * self.index.ntotal
 
     def search(self, query, k=4):
-        q_emb = embedder.encode([query], normalize_embeddings=True)
-        _, idxs = self.index.search(q_emb, k)
+        # 1. Convert user question into a vector
+        q_emb = embedder.encode([query], normalize_embeddings=True).astype("float32")
         
+        # 2. Search FAISS index (Returns distances D and indices I)
+        D, I = self.index.search(q_emb, k)
+        
+        # 3. Use indices (I) to grab the ACTUAL text from meta.pkl
         results = []
-        for i in idxs[0]:
-            if i < len(self.texts) and i >= 0:
+        for i in I[0]:
+            if i != -1 and i < len(self.texts):
                 results.append(self.texts[i])
+        
+        # DEBUG: See what was found in your terminal
+        print(f"🔎 Found {len(results)} relevant chunks in FAISS.")
         return results
-
 # -------------------------------
 # OPENROUTER CALL
 # -------------------------------
@@ -132,16 +107,26 @@ def call_openrouter(prompt, max_tokens=300):
 # RAG LOGIC
 # -------------------------------
 def answer_question(vs, question):
+    # Retrieve the top 4 matching text pieces
     contexts = vs.search(question, k=4)
-    context_block = "\n\n".join(contexts)
+    
+    if not contexts:
+        return "I couldn't find any relevant information in the local database."
 
-    prompt = f"""
-Context:
+    # Build the context block
+    context_block = "\n---\n".join(contexts)
+
+    # STRICT PROMPT: Forces the model to use the context only
+    prompt = f"""You are a helpful assistant. Use ONLY the provided context below to answer the question.
+If the answer is not in the context, strictly say "I do not have information on this in my database."
+
+---
+CONTEXT:
 {context_block}
+---
 
-Question:
-{question}
+QUESTION: {question}
 
-Answer clearly and concisely.
-"""
+ANSWER:"""
+
     return call_openrouter(prompt)

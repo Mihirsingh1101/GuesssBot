@@ -1,4 +1,5 @@
 import os
+import glob
 import pickle
 import faiss
 import numpy as np
@@ -7,89 +8,98 @@ from sentence_transformers import SentenceTransformer
 # -------------------------------
 # CONFIG
 # -------------------------------
-DATA_DIR="data"
-FAISS_DIR="faiss_store"
+# Your data folder
+DATA_DIR = "data"
+# Where to save the FAISS index
+FAISS_DIR = "faiss_store"
+# Model (Must match what you use in app.py)
+EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
-INDEX_FILE=os.path.join(FAISS_DIR,"index.faiss")
-META_FILE=os.path.join(FAISS_DIR,"meta.pkl")
-
-EMBED_MODEL="sentence-transformers/all-MiniLM-L6-v2"
-
-# -------------------------------
-# LOAD EMBEDDING MODEL
-# -------------------------------
-print("🔹 Loading embedding model...")
-embedder=SentenceTransformer(EMBED_MODEL)
+# Chunking settings
+CHUNK_SIZE = 500  # Characters per chunk
+CHUNK_OVERLAP = 50  # Overlap to preserve context between chunks
 
 # -------------------------------
-# LOAD TEXT FILES (DETERMINISTIC)
+# 1. LOAD MODEL
 # -------------------------------
-texts=[]
-metadatas=[]
+print(f"🔹 Loading model: {EMBED_MODEL}...")
+embedder = SentenceTransformer(EMBED_MODEL)
 
-print("🔹 Reading data files...")
+# -------------------------------
+# 2. READ & CHUNK DATA
+# -------------------------------
+def chunk_text(text, chunk_size, overlap):
+    """Splits long text into smaller overlapping chunks."""
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = start + chunk_size
+        chunk = text[start:end]
+        chunks.append(chunk)
+        # Move forward, but backstep by overlap
+        start += chunk_size - overlap
+    return chunks
 
-for fname in sorted(os.listdir(DATA_DIR)):
-    path=os.path.join(DATA_DIR,fname)
+print(f"🔹 Reading files from '{DATA_DIR}/'...")
+if not os.path.exists(DATA_DIR):
+    os.makedirs(DATA_DIR)
+    print(f"⚠️ Created '{DATA_DIR}' folder. Please put your .txt files there and run this again.")
+    exit()
 
-    if not os.path.isfile(path):
+txt_files = glob.glob(os.path.join(DATA_DIR, "*.txt"))
+if not txt_files:
+    print(f"❌ No .txt files found in '{DATA_DIR}'. Add some files!")
+    exit()
+
+all_chunks = []
+doc_count = 0
+
+for filepath in txt_files:
+    with open(filepath, "r", encoding="utf-8") as f:
+        text = f.read().strip()
+        
+    if not text:
         continue
-    if not fname.lower().endswith(".txt"):
-        continue
+        
+    # Create chunks for this file
+    file_chunks = chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)
+    
+    # Add to master list (you can optionally add metadata here like filename)
+    all_chunks.extend(file_chunks)
+    doc_count += 1
+    print(f"   -> Processed '{os.path.basename(filepath)}': {len(file_chunks)} chunks")
 
-    with open(path,"r",encoding="utf-8",errors="ignore") as f:
-        content=f.read().strip()
-
-    if not content:
-        continue
-
-    texts.append(content)
-    metadatas.append({"source":fname})
-
-if not texts:
-    raise RuntimeError("No valid .txt files found in data/")
-
-print(f"✅ Loaded {len(texts)} documents")
+print(f"✅ Total: {len(all_chunks)} chunks from {doc_count} files.")
 
 # -------------------------------
-# CREATE EMBEDDINGS
+# 3. GENERATE EMBEDDINGS
 # -------------------------------
-print("🔹 Creating embeddings locally...")
-
-embeddings=embedder.encode(
-    texts,
-    normalize_embeddings=True,
-    show_progress_bar=True
-).astype("float32")
-
-dim=embeddings.shape[1]
-print(f"✅ Embedding dimension: {dim}")
+print("🔹 Generating embeddings (this may take a while)...")
+embeddings = embedder.encode(all_chunks, normalize_embeddings=True)
+embeddings = np.array(embeddings).astype("float32")
 
 # -------------------------------
-# BUILD FAISS INDEX (COSINE SIM)
+# 4. SAVE TO FAISS
 # -------------------------------
-print("🔹 Building FAISS index...")
+print("🔹 Saving to FAISS...")
+if not os.path.exists(FAISS_DIR):
+    os.makedirs(FAISS_DIR)
 
-index=faiss.IndexFlatIP(dim)
+# Create Index
+dim = embeddings.shape[1]
+index = faiss.IndexFlatIP(dim)
 index.add(embeddings)
 
-# -------------------------------
-# SAVE TO DISK
-# -------------------------------
-os.makedirs(FAISS_DIR,exist_ok=True)
+# Save Index
+index_path = os.path.join(FAISS_DIR, "index.faiss")
+faiss.write_index(index, index_path)
 
-faiss.write_index(index,INDEX_FILE)
+# Save Metadata (The actual text chunks)
+meta_path = os.path.join(FAISS_DIR, "meta.pkl")
+with open(meta_path, "wb") as f:
+    pickle.dump(all_chunks, f)
 
-with open(META_FILE,"wb") as f:
-    pickle.dump(
-        {
-            "texts":texts,
-            "metadatas":metadatas
-        },
-        f
-    )
-
-print("✅ FAISS index saved successfully")
-print(f"   → {INDEX_FILE}")
-print(f"   → {META_FILE}")
+print("\n🎉 SUCCESS!")
+print(f"Saved {index.ntotal} vectors to '{FAISS_DIR}'")
+print("You can now run 'python app.py'")
 
